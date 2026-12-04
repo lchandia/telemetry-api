@@ -86,30 +86,49 @@ pero no iniciado. Pasos siguientes:
 Al actualizar el paquete, `preinst` detiene el servicio y `postinst` actualiza
 la línea `ATELEMETRY_MOBILE_TAG=` de `/srv/atelemetry-mobile/.env` (la agrega si falta) a
 la versión de imagen del paquete. Docker Compose lee ese `.env` para interpolar
-`docker-compose.yml`, que nunca se sobrescribe. El servicio NO se reinicia
-automáticamente. Pasos:
+`docker-compose.yml`, que nunca se sobrescribe. `postinst` vuelve a iniciar el
+servicio. Si hay migraciones pendientes, el servicio falla (ver la sección
+siguiente) hasta que se apliquen. Pasos:
 
 ```bash
-docker compose -f /srv/atelemetry-mobile/docker-compose.yml pull
+docker compose -f /srv/atelemetry-mobile/docker-compose.yml pull        # opcional
 docker compose -f /srv/atelemetry-mobile/docker-compose.yml run --rm api migrate status
 # si hay migraciones pendientes (respaldar antes con pg_dump):
 docker compose -f /srv/atelemetry-mobile/docker-compose.yml run --rm api migrate up
-sudo systemctl restart atelemetry-mobile
+sudo systemctl reset-failed atelemetry-mobile
+sudo systemctl start atelemetry-mobile
 ```
 
-## Si el servicio se detiene con código 1
+## Si el servicio queda `failed`
 
-`serve` termina con código 1 cuando la versión del esquema no coincide (hay
-migraciones pendientes). La unidad usa `RestartPreventExitStatus=1`, por lo que
-systemd no lo reinicia en bucle, y `docker compose up --abort-on-container-exit
---exit-code-from api` propaga el código de salida del contenedor (un `up`
-simple no lo garantiza). Si el servicio queda detenido con código 1, ejecutar
-`migrate status` y, si corresponde, `migrate up`. Además hay un límite de
-5 arranques por 60 s (`StartLimitBurst`).
+La unidad usa `Restart=always` y `RestartSec=500ms`. `docker compose up` sale con
+código 0 aunque el contenedor falle, así que systemd reinicia el servicio tras
+cada salida. Con el límite por defecto de systemd (5 arranques en 10 s) el
+servicio queda `failed` (`start-limit-hit`) y no se recupera solo. Las causas
+habituales son:
 
-El código 1 también puede venir del propio Docker Compose (por ejemplo, fallo
-al descargar la imagen o falta del archivo `.env`). Antes de asumir una
-discrepancia de esquema, revisar `journalctl -u atelemetry-mobile`.
+- Esquema distinto al esperado (`serve` sale con código 1): hay migraciones
+  pendientes.
+- Base de datos inaccesible al arrancar (código 2), por ejemplo PostgreSQL caído
+  o un `.env` incorrecto.
+
+Revisar la causa:
+
+```bash
+journalctl -u atelemetry-mobile
+docker compose -f /srv/atelemetry-mobile/docker-compose.yml run --rm api migrate status
+```
+
+Si hay migraciones pendientes, respaldar con `pg_dump` y ejecutar `migrate up`.
+Después:
+
+```bash
+sudo systemctl reset-failed atelemetry-mobile
+sudo systemctl start atelemetry-mobile
+```
+
+`systemctl restart` no basta mientras el límite está alcanzado. `systemctl stop`
+y la desinstalación dejan el servicio `inactive`.
 
 ## Configuración
 

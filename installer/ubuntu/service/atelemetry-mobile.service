@@ -2,21 +2,17 @@
 Description=atelemetry-mobile Daemon
 After=docker.service
 Requires=docker.service
-StartLimitIntervalSec=60
-StartLimitBurst=5
 
 [Service]
 Type=simple
 Restart=always
-RestartSec=2s
-RestartPreventExitStatus=1
+RestartSec=500ms
 SuccessExitStatus=130 143
 StandardOutput=journal
 StandardError=journal
-WorkingDirectory=/srv/atelemetry-mobile
-ExecStart=/usr/bin/docker compose -f /srv/atelemetry-mobile/docker-compose.yml up --abort-on-container-exit --exit-code-from api
+ExecStart=/usr/bin/docker compose -f /srv/atelemetry-mobile/docker-compose.yml up
 ExecStop=/usr/bin/docker compose -f /srv/atelemetry-mobile/docker-compose.yml stop
-TimeoutStopSec=60
+TimeoutStopSec=90
 
 [Install]
 WantedBy=multi-user.target

@@ -377,7 +377,7 @@ Notas:
 El repositorio incluye `deploy/docker-compose.yml` (referencia) y un paquete `.deb` para Ubuntu 20.04 en `installer/`, que se genera con `installer/build-installer.py`. El paquete instala en `/srv/atelemetry-mobile`:
 
 - `docker-compose.yml` y `.env` (copias de `deploy/`; nunca sobrescribe archivos existentes; `.env` con permisos `600`).
-- La unidad systemd `atelemetry-mobile.service`, que ejecuta `docker compose up`. Se reinicia si falla, salvo que salga con código 1: eso indica un esquema de base distinto al esperado, pero también errores de Compose como una imagen que no se descarga o un `.env` que falta (revisa `journalctl`). Permite 5 arranques por cada 60 s, y los códigos 130 y 143 cuentan como parada normal. En la primera instalación queda habilitada pero no iniciada.
+- La unidad systemd `atelemetry-mobile.service`, que ejecuta `docker compose up` con `Restart=always` y `RestartSec=500ms`. Como `docker compose up` sale con código 0 aunque el contenedor falle, systemd la reinicia tras cada salida. Con el límite por defecto de systemd (5 arranques en 10 s), si el fallo persiste el servicio queda `failed`: corrige la causa (revisa `journalctl`), luego `systemctl reset-failed atelemetry-mobile` y `systemctl start atelemetry-mobile`. Los códigos 130 y 143 cuentan como parada normal. En la primera instalación queda habilitada pero no iniciada.
 
 La imagen que usa el compose es `atentuschile/atelemetry-mobile` (`ATELEMETRY_MOBILE_TAG`, `1.0.0` por defecto). Ese nombre de registro es un supuesto que hay que confirmar.
 
@@ -389,7 +389,7 @@ Primer despliegue, en resumen (el detalle está en [installer/ubuntu/README.md](
 4. Respalda la base con `pg_dump`, revisa el estado con `docker compose -f /srv/atelemetry-mobile/docker-compose.yml run --rm api migrate status` y aplica `migrate up` (o `migrate baseline` seguido de `migrate up` en bases antiguas).
 5. Inicia el servicio: `sudo systemctl start atelemetry-mobile`.
 
-Los logs están en el journal: `journalctl -u atelemetry-mobile -f`. Al actualizar el paquete el servicio no se reinicia: queda detenido, y `postinst` actualiza `ATELEMETRY_MOBILE_TAG` en `/srv/atelemetry-mobile/.env` a la versión de imagen del paquete. El procedimiento (descargar la imagen, aplicar migraciones con respaldo previo si hacen falta y reiniciar el servicio) está en la sección «Actualización» de [installer/ubuntu/README.md](installer/ubuntu/README.md).
+Los logs están en el journal: `journalctl -u atelemetry-mobile -f`. Al actualizar el paquete, `preinst` detiene el servicio y `postinst` actualiza `ATELEMETRY_MOBILE_TAG` en `/srv/atelemetry-mobile/.env` a la versión de imagen del paquete. Después `postinst` vuelve a iniciar el servicio, que falla hasta que se aplican las migraciones pendientes. El procedimiento (aplicar migraciones con respaldo previo si hacen falta y luego `reset-failed` y `start`) está en la sección «Actualización» de [installer/ubuntu/README.md](installer/ubuntu/README.md).
 
 ---
 

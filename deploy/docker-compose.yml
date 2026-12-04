@@ -12,7 +12,7 @@
 # (baseline is only for databases created by the old psql scripts.) serve
 # refuses to start unless the database is at the latest migration version.
 #
-# No restart policy: systemd (atelemetry-mobile.service) restarts the container.
+# No restart policy: systemd (atelemetry-mobile.service, Restart=always) reruns `docker compose up`.
 
 services:
   api:

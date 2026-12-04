@@ -81,9 +81,12 @@ else
     install -m 644 "$share_path/atelemetry-mobile.service" "$unit"
     systemctl daemon-reload
     systemctl enable atelemetry-mobile.service
-    echo "El servicio atelemetry-mobile está DETENIDO y no se reinicia automáticamente. Pasos siguientes:"
-    echo "1. Descargar la imagen: $compose_cmd pull"
-    echo "2. Revisar estado de migraciones: $compose_cmd run --rm api migrate status"
-    echo "3. Si hay migraciones pendientes, respaldar con pg_dump y ejecutar: $compose_cmd run --rm api migrate up"
-    echo "4. Iniciar servicio: systemctl restart atelemetry-mobile"
+    echo "Iniciar servicio atelemetry-mobile..."
+    if ! systemctl start atelemetry-mobile.service; then
+        echo "No se pudo iniciar atelemetry-mobile. Revisar: journalctl -u atelemetry-mobile" >&2
+    fi
+    echo "Si hay migraciones pendientes el servicio no quedará en ejecución. Revisar:"
+    echo "- $compose_cmd run --rm api migrate status"
+    echo "- Respaldar con pg_dump y ejecutar: $compose_cmd run --rm api migrate up"
+    echo "- Luego: systemctl reset-failed atelemetry-mobile && systemctl start atelemetry-mobile"
 fi
