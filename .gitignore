@@ -1,5 +1,13 @@
 # Binarios compilados
-atdevice-api
-telemetry-api
+/atelemetry-mobile
+/telemetry-api
 *.exe
 *.out
+
+# Configuración local con credenciales
+.env
+.env.docker
+
+# Salidas de installer/build-installer.py
+temp/
+*.deb

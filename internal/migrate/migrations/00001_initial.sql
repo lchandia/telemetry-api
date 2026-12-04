@@ -1,7 +1,11 @@
--- 1. Activar la extensión de series temporales
-CREATE EXTENSION IF NOT EXISTS timescaledb;
+-- +goose Up
+-- Esquema original de la API (devices y device_telemetry con columnas de métricas).
+-- Las migraciones 00002 a 00004 lo llevan al esquema actual.
+-- Irreversible: no tiene sección Down.
+-- TimescaleDB es opcional: la extensión y la hypertable solo se crean si timescaledb
+-- está disponible en el servidor; en PostgreSQL común se omiten.
 
--- 2. Tabla de Inventario de Dispositivos (Control estático y estado del host)
+-- Tabla de Inventario de Dispositivos (Control estático y estado del host)
 CREATE TABLE IF NOT EXISTS devices (
     device_id            VARCHAR(64) PRIMARY KEY,
     alias_name           VARCHAR(100),
@@ -17,7 +21,7 @@ CREATE TABLE IF NOT EXISTS devices (
     updated_at           TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 3. Tabla de Telemetría (Series Temporales de Hardware)
+-- Tabla de Telemetría (Series Temporales de Hardware)
 CREATE TABLE IF NOT EXISTS device_telemetry (
     time                 TIMESTAMPTZ NOT NULL,
     device_id            VARCHAR(64) REFERENCES devices(device_id),
@@ -31,8 +35,17 @@ CREATE TABLE IF NOT EXISTS device_telemetry (
     ram_usage            NUMERIC(5,2)
 );
 
--- 4. Convertir la tabla de telemetría en Hypertable particionada por tiempo
-SELECT create_hypertable('device_telemetry', 'time', if_not_exists => TRUE);
+-- Activar la extensión de series temporales y convertir la telemetría en hypertable
+-- particionada por tiempo, solo si TimescaleDB está disponible.
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'timescaledb') THEN
+        CREATE EXTENSION IF NOT EXISTS timescaledb;
+        PERFORM create_hypertable('device_telemetry', 'time', if_not_exists => TRUE);
+    END IF;
+END $$;
+-- +goose StatementEnd
 
--- 5. Crear índice secundario para consultas rápidas por dispositivo y tiempo
+-- Índice secundario para consultas rápidas por dispositivo y tiempo
 CREATE INDEX IF NOT EXISTS idx_device_time ON device_telemetry (device_id, time DESC);
